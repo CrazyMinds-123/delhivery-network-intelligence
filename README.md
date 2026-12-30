@@ -1,50 +1,57 @@
-#  Delhivery Network Intelligence & Operations Strategy
+# Delhivery network analysis
 
-![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)
-![PyTorch](https://img.shields.io/badge/PyTorch-GraphSAGE-EE4C2C.svg)
-![NetworkX](https://img.shields.io/badge/NetworkX-Graph_Theory-lightgrey.svg)
-![Status](https://img.shields.io/badge/Status-Completed-success.svg)
+Where do delays build up in a delivery network, and does knowing the network help predict delivery time? We studied both questions on about 145,000 Delhivery scan records, modelled as a directed graph of 1,657 facilities and 2,783 corridors.
 
-## Summary
-In Delhivery's high-stakes logistics network, a delayed shipment is a compounding operational cost. Traditional ETA models rely purely on tabular point-to-point data, rendering them blind to cascading network delays. 
+**Interactive maps:** [bottleneck hubs](https://crazyminds-123.github.io/delhivery-network-intelligence/visualisations/bottlenecks_pro.html) · [full network](https://crazyminds-123.github.io/delhivery-network-intelligence/visualisations/network.html)
 
-This project treats the logistics infrastructure as a **living mathematical graph**. By fusing physical routing data with advanced spatial Artificial Intelligence (**Node2Vec & GraphSAGE**), we mapped structural chokepoints, predicted delays with network-aware accuracy, and delivered actionable, ROI-driven business interventions.
+![Network preview](network_preview.png)
 
-**Key Business Outcomes:**
-* **Identified the Top 3 Bottlenecks:** Discovered that Gurgaon, Bhiwandi, and Bangalore hubs alone drive **26.5% of total national lateness** due to *dwell time*, not road traffic.
-* **ETA Accuracy Leap:** Built a Graph-Enhanced Neural Network that reduced ETA error by **~25%** and doubled 15%-accuracy SLA compliance compared to tabular baselines.
-* **Optimized FTL vs. Carting:** Developed a counterfactual inference engine to isolate 200+ specific corridors where upgrading to Full Truck Load (FTL) saves 2.5–4 hours, protecting profit margins.
+## Delivery-time prediction
 
----
+All three use the same gradient-boosting model. Only the features change.
 
-## Live Interactive Dashboards
-*(Click the links below to explore the network topology live in your browser)*
+| Features | Test MAE (min) | Within 15% of actual time |
+|---|---|---|
+| Trip features only | 50.5 | 27.9% |
+| + node2vec embeddings | **37.1** | 36.8% |
+| + GraphSAGE embeddings | 37.9 | **36.9%** |
 
-* 🔗 **[Delhivery Bottleneck Audit (Pro Layout)](https://crazyminds-123.github.io/delhivery-network-intelligence/visualisations/bottlenecks_pro.html)**
-* 🔗 **[Full Network Traffic Visualization](https://crazyminds-123.github.io/delhivery-network-intelligence/visualisations/network.html)**
+Adding facility embeddings cut the error by about 25%.
 
-![Network Preview](network_preview.png)
+## Bottlenecks
 
----
+| Hub | Share of all delay minutes | Median waiting time |
+|---|---|---|
+| Gurgaon (Bilaspur) | 14.7% | 155 min |
+| Bhiwandi (Mankoli) | 6.3% | 142 min |
+| Bangalore (Nelamangala) | 5.5% | 140 min |
 
-## Repository Navigation
+These three hubs account for about 26.5% of delay minutes. In the largest connected part of the network, about a third of shortest paths pass through Gurgaon.
 
-| File / Directory | Description |
-|---|---|
-|  **[`reports/memo_IITG_project.pdf`](./reports/memo_IITG_project.pdf)** | **Start Here.** A 2-page executive summary detailing the root causes of delays and ROI-driven operational interventions. |
-|  **[`notebooks/final_project_4.ipynb`](./notebooks/final_project_4.ipynb)** | The master Jupyter Notebook containing the end-to-end data pipeline, EDA, Graph Modeling, and ML Showdown. |
-|  **[`visualisations/`](./visualisations/)** | The raw HTML files for the PyVis interactive network graphs. |
-|  **[`data/`](./data/)** | Processed node metrics, audited corridors, and edge-lists (raw PII/massive logs omitted). |
+## Method
 
----
+1. Merge raw scan segments into 26,369 trip legs, separating driving time from waiting time.
+2. Build the facility graph, then compute centrality and clustering.
+3. Learn 16-dimensional facility embeddings with node2vec and a two-layer GraphSAGE model.
+4. Train on the 18,948 training legs and score on the 7,421 test legs.
 
-##  Technical Architecture
+We also switched the route type (full truck or carting) in the model to see which corridors might gain from full trucks. It suggested 220 of 2,783.
 
-1. **Data Engineering (The "Cumulative Trap"):** Safely collapsed 144k raw scanning segments into clean trip-legs, isolating physical driving time from hub dwell time.
-2. **Graph Theory (NetworkX):** Constructed a directed, weighted graph modelling physical corridors. Calculated Betweenness Centrality, In/Out Degree, and Clustering to rank vulnerability.
-3. **Spatial Embeddings (Node2Vec):** Generated 16-dimensional topological coordinates for every facility via simulated random walks to give ML models spatial awareness.
-4. **Graph Neural Networks (PyTorch GraphSAGE):** Deployed a custom GraphSAGE architecture with negative sampling to mathematically aggregate downstream congestion states.
-5. **Counterfactual Inference:** Cloned historical datasets to simulate alternate realities (Forced FTL vs. Forced Carting) to build a precise cost-benefit decision framework.
+## Limitations
 
----
-*Prepared by **Kapil Paroda, Pallav Pratibh and Sanchit Singla** | Indian Institute of Technology Kanpur (IITK)*
+- **The graph was built from all legs, including test ones.** Test delivery times aren't direct inputs to the model, but the embeddings have seen test routes. The gain should be checked again with a graph built only from training data.
+- The embeddings may partly act as location labels, so the gain doesn't prove that graph structure is the reason.
+- The route-type comparison shows what the model predicts, not a proven causal effect.
+
+## Files
+
+- `notebooks/final_project_4.ipynb`: full analysis
+- `reports/memo_IITG_project.pdf`: two-page summary
+- `data/`: processed legs, corridors and hub metrics
+- `visualisations/`: interactive maps
+
+The raw `delivery_data.csv` isn't included, so the first step can't be rerun from this repository.
+
+## Team
+
+Kapil Paroda, Pallav Pratibh and Sanchit Singla, IIT Kanpur. Made for a case study by CAC, IIT Guwahati.
